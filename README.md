@@ -160,7 +160,7 @@ uninstall.bat -PurgeData   :: 连 %USERPROFILE%\.moji 一起删除
 
 **方式二：图形安装包**
 
-`MoJi-Setup-1.2.0.exe` 是 Inno Setup 生成的标准安装包：
+`MoJi-Setup-1.2.1.exe` 是 Inno Setup 生成的标准安装包：
 
 - 安装到 `%LOCALAPPDATA%\Programs\MoJi`（无需管理员）；
 - 自动生成 `unins000.exe` 卸载程序，并出现在「应用和功能」；
@@ -173,11 +173,11 @@ uninstall.bat -PurgeData   :: 连 %USERPROFILE%\.moji 一起删除
 powershell -ExecutionPolicy Bypass -File .\installer\build-installer.ps1
 ```
 
-脚本会按需编译程序、调用 Inno Setup 6，并把 `MoJi-Setup-1.2.0.exe` 复制到 `D:\程序设计`。
+脚本会按需编译程序、调用 Inno Setup 6，并把 `MoJi-Setup-1.2.1.exe` 复制到 `D:\程序设计`。
 
 **方式三：便携 zip**
 
-`package.ps1` 可生成便携 zip：`dist\moji-cpp-1.2.0.zip`。
+`package.ps1` 可生成便携 zip：`dist\moji-cpp-1.2.1.zip`。
 
 ### 直接运行构建产物
 

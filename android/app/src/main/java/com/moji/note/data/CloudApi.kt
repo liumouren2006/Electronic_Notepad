@@ -238,7 +238,7 @@ object CloudApi {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = timeoutMs
-            setRequestProperty("User-Agent", "MoJi-Android/1.2.0")
+            setRequestProperty("User-Agent", "MoJi-Android/1.2.1")
             setRequestProperty("Accept", "application/json")
             if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
         }

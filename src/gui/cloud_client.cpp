@@ -50,7 +50,7 @@ QString CloudClient::apiUrl(const QString& path) const {
 }
 
 void CloudClient::attachAuth(QNetworkRequest& request) const {
-    request.setHeader(QNetworkRequest::UserAgentHeader, "MoJi-Desktop/1.2.0");
+    request.setHeader(QNetworkRequest::UserAgentHeader, "MoJi-Desktop/1.2.1");
     if (!token_.isEmpty()) {
         request.setRawHeader("Authorization", ("Bearer " + token_).toUtf8());
     }

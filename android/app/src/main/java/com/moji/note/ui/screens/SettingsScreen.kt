@@ -777,7 +777,7 @@ fun SettingsScreen(
                     "撤销/重做与自动备份。数据目录布局：events.json · events.json.bak · backups/ · " +
                     "config.json · attachments/<id>/。卸载应用前请先导出 .mjnote 备份。",
             ) {
-                Text("墨记 MoJi · Android 1.2.0", style = MaterialTheme.typography.titleMedium)
+                Text("墨记 MoJi · Android 1.2.1", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "本地优先、与 PC 端共用数据文件的电子记事本。",
                     style = MaterialTheme.typography.bodyMedium,

@@ -5,9 +5,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -53,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,8 +80,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.moji.note.data.Attachment
@@ -89,11 +90,11 @@ import com.moji.note.ui.theme.darkScheme
 import com.moji.note.ui.theme.lightScheme
 import com.moji.note.ui.theme.parseColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val PAGE_WIDTH = 820f
 private const val PAGE_HEIGHT = 1200f
@@ -217,8 +218,9 @@ fun PageBoard(
     var savedOnce by remember { mutableStateOf(true) }
     var showImagePicker by remember { mutableStateOf(false) }
     var zoom by remember(event.id) { mutableStateOf(1f) }
-    var pan by remember(event.id) { mutableStateOf(Offset.Zero) }
-    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val vScroll = rememberScrollState()
+    val hScroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     // Markdown 实测高度（页面坐标）；长笔记时页面随之向下延长，避免被 1200 截断。
     var textUnits by remember(event.id) { mutableStateOf(0f) }
     // 文字层不允许跑到纸张上方；旧数据或误拖动产生的负 y 会让顶部永远划不到。
@@ -229,61 +231,16 @@ fun PageBoard(
         images.maxOfOrNull { it.y + it.h + 80f } ?: 0f,
     )
 
-    fun clampPan(p: Offset, z: Float = zoom): Offset {
-        if (viewport.width <= 0 || viewport.height <= 0) return Offset.Zero
-        val vw = viewport.width.toFloat()
-        val vh = viewport.height.toFloat()
-        // 页面按“适宽”排版，所以基准宽度就是视口宽度。
-        val pageH = vw * pageUnits / PAGE_WIDTH
-        return Offset(
-            p.x.coerceIn(minOf(0f, vw - vw * z), 0f),
-            p.y.coerceIn(minOf(0f, vh - pageH * z), 0f),
-        )
-    }
-
-    fun zoomAt(target: Float, focal: Offset) {
-        val next = target.coerceIn(1f, 4f)
-        if (next == zoom) return
-        val ratio = next / zoom
-        zoom = next
-        pan = clampPan(
-            Offset(
-                focal.x + (pan.x - focal.x) * ratio,
-                focal.y + (pan.y - focal.y) * ratio,
-            ),
-            next,
-        )
-    }
-
     fun zoomTo(target: Float) {
-        zoomAt(
-            target,
-            Offset(viewport.width / 2f, viewport.height / 2f),
-        )
+        zoom = target.coerceIn(1f, 4f)
     }
 
-    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        val next = (zoom * zoomChange).coerceIn(1f, 4f)
-        val focal = Offset(viewport.width / 2f, viewport.height / 2f)
-        val ratio = next / zoom
-        zoom = next
-        pan = clampPan(
-            Offset(
-                focal.x + (pan.x - focal.x) * ratio + panChange.x,
-                focal.y + (pan.y - focal.y) * ratio + panChange.y,
-            ),
-            next,
-        )
-    }
-
-    // 每次从“详情”切到“页面”都回到顶部，不继承上一次的滚动位置。
+    // 每次从“详情”切到“页面”都回到第一行，不继承上一次的滚动位置。
     LaunchedEffect(resetToken, event.id) {
         zoom = 1f
-        pan = Offset.Zero
+        vScroll.scrollTo(0)
+        hScroll.scrollTo(0)
     }
-
-    // 旋转屏幕、文本变长或视口变化后，重新把平移量收进边界。
-    LaunchedEffect(viewport, pageUnits) { pan = clampPan(pan) }
 
     val layoutBuilder = {
         val root = JSONObject()
@@ -398,10 +355,7 @@ fun PageBoard(
                     Icon(Icons.Filled.ZoomIn, "放大页面", modifier = Modifier.size(18.dp))
                 }
                 IconButton(
-                    onClick = {
-                        zoom = 1f
-                        pan = Offset.Zero
-                    },
+                    onClick = { zoom = 1f },
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(Icons.Filled.FitScreen, "适应宽度", modifier = Modifier.size(18.dp))
@@ -409,7 +363,10 @@ fun PageBoard(
                 IconButton(
                     onClick = {
                         zoom = 1f
-                        pan = Offset.Zero
+                        scope.launch {
+                            vScroll.scrollTo(0)
+                            hScroll.scrollTo(0)
+                        }
                     },
                     modifier = Modifier.size(32.dp),
                 ) {
@@ -496,24 +453,45 @@ fun PageBoard(
                 Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .onSizeChanged { viewport = it }
-                    .then(if (mode == "select") Modifier.transformable(transformState) else Modifier),
+                    .pointerInput(Unit) {
+                        // 单指交给滚动容器；只有两指缩放时才由页面消费。
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.size >= 2) {
+                                    val zoomChange = event.calculateZoom()
+                                    if (zoomChange != 1f) {
+                                        zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    },
             ) {
                 Box(
                     Modifier
-                        .offset { IntOffset(pan.x.roundToInt(), pan.y.roundToInt()) }
-                        .requiredWidth(pageWidth)
-                        .requiredHeight(pageHeight),
+                        .fillMaxSize()
+                        .horizontalScroll(hScroll)
+                        .verticalScroll(vScroll),
                 ) {
+                    // 外层预留缩放后的真实尺寸，滚动范围才够；内层按原尺寸绘制后再缩放。
                     Box(
                         Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = zoom
-                                scaleY = zoom
-                                transformOrigin = TransformOrigin(0f, 0f)
-                            },
+                            .requiredWidth(pageWidth * zoom)
+                            .requiredHeight(pageHeight * zoom),
                     ) {
+                        Box(
+                            Modifier
+                                .requiredWidth(pageWidth)
+                                .requiredHeight(pageHeight)
+                                .graphicsLayer {
+                                    scaleX = zoom
+                                    scaleY = zoom
+                                    transformOrigin = TransformOrigin(0f, 0f)
+                                },
+                        ) {
                 MaterialTheme(colorScheme = pageScheme) {
                     SubcomposeLayout(
                         Modifier
@@ -647,13 +625,14 @@ fun PageBoard(
                         }
                     }
                 }
+                        }
                     }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "双指缩放 · 选择模式下拖动平移 · 笔迹自动保存（页面 820 × 1200，与 PC 一致）",
+            "双指缩放 · 单指上下/左右滑动 · 笔迹自动保存（页面 820 × 1200，与 PC 一致）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
