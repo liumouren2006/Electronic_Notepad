@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material.icons.outlined.AutoFixOff
@@ -194,6 +195,7 @@ fun PageBoard(
     resolveFile: (Attachment) -> File?,
     onSave: (String) -> Unit,
     modifier: Modifier = Modifier,
+    resetToken: Int = 0,
 ) {
     val context = LocalContext.current
     val darkPage = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -219,9 +221,11 @@ fun PageBoard(
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     // Markdown 实测高度（页面坐标）；长笔记时页面随之向下延长，避免被 1200 截断。
     var textUnits by remember(event.id) { mutableStateOf(0f) }
+    // 文字层不允许跑到纸张上方；旧数据或误拖动产生的负 y 会让顶部永远划不到。
+    val textTop = maxOf(0f, initial.textY)
     val pageUnits = maxOf(
         PAGE_HEIGHT,
-        initial.textY + textUnits + 80f,
+        textTop + textUnits + 80f,
         images.maxOfOrNull { it.y + it.h + 80f } ?: 0f,
     )
 
@@ -270,6 +274,12 @@ fun PageBoard(
             ),
             next,
         )
+    }
+
+    // 每次从“详情”切到“页面”都回到顶部，不继承上一次的滚动位置。
+    LaunchedEffect(resetToken, event.id) {
+        zoom = 1f
+        pan = Offset.Zero
     }
 
     // 旋转屏幕、文本变长或视口变化后，重新把平移量收进边界。
@@ -396,6 +406,15 @@ fun PageBoard(
                 ) {
                     Icon(Icons.Filled.FitScreen, "适应宽度", modifier = Modifier.size(18.dp))
                 }
+                IconButton(
+                    onClick = {
+                        zoom = 1f
+                        pan = Offset.Zero
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Filled.VerticalAlignTop, "回到顶部", modifier = Modifier.size(18.dp))
+                }
                 for (hex in listOf("#1f2430", "#4f6ef7", "#e5484d", "#12a594", "#f5a524")) {
                     Box(
                         Modifier
@@ -498,7 +517,7 @@ fun PageBoard(
                 MaterialTheme(colorScheme = pageScheme) {
                     SubcomposeLayout(
                         Modifier
-                            .offset((initial.textX * scale).dp, (initial.textY * scale).dp)
+                            .offset((initial.textX * scale).dp, (textTop * scale).dp)
                             .width((initial.textW * scale).dp)
                             .onSizeChanged { size ->
                                 if (size.width > 0) {

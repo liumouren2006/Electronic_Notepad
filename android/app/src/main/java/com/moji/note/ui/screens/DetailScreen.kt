@@ -102,6 +102,7 @@ fun DetailScreen(
     val events by vm.events.collectAsStateWithLifecycle()
     val event = events.firstOrNull { it.id == eventId }
     var tab by rememberSaveable(eventId) { mutableIntStateOf(0) }
+    var pageVisit by rememberSaveable(eventId) { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Attachment?>(null) }
     var noteSource by rememberSaveable(eventId) { mutableStateOf(false) }
@@ -159,7 +160,11 @@ fun DetailScreen(
             containerColor = MaterialTheme.colorScheme.background,
         ) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("详情") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("页面与墨迹") })
+            Tab(
+                selected = tab == 1,
+                onClick = { tab = 1; pageVisit++ },
+                text = { Text("页面与墨迹") },
+            )
         }
         if (tab == 0) {
             Column(
@@ -467,6 +472,7 @@ fun DetailScreen(
                     resolveFile = vm.repository::resolveAttachment,
                     onSave = { vm.updatePageLayout(event.id, it) },
                     modifier = Modifier.fillMaxSize(),
+                    resetToken = pageVisit,
                 )
             }
         }
